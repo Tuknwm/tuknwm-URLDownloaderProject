@@ -4,7 +4,6 @@ import YouTubeDownloader from './components/YouTubeDownloader.jsx'
 import TikTokDownloader from './components/TikTokDownloader.jsx'
 import XDownloader from './components/XDownloader.jsx'
 import InstagramDownloader from './components/InstagramDownloader.jsx'
-import LoadingScreen from './components/LoadingScreen.jsx'
 
 function PaperGrain() {
   const ref = useRef(null)
@@ -141,29 +140,21 @@ const HEAD_STYLES = `
 
 export default function App() {
   const [page, setPage] = useState('yt')
-  const [navReady, setNavReady] = useState(() => !!sessionStorage.getItem('hasVisited'))
 
-  useEffect(() => {
-    const handler = () => setNavReady(true)
-    window.addEventListener('loading-complete', handler)
-    return () => window.removeEventListener('loading-complete', handler)
-  }, [])
-
-function navigateTo(p) {
+  function navigateTo(p) {
     setPage(p)
   }
 
   return (
     <>
-      <LoadingScreen />
       <style>{HEAD_STYLES}</style>
 
       <div style={{ position:'fixed', inset:0, zIndex:0, pointerEvents:'none' }}>
         <RibbonGlow background="#0a0608" color1="#2872A1" color2="#CBDDE9" angle={0} />
       </div>
       <PaperGrain />
-      {navReady && !('ontouchstart' in window) && <MouseTrail />}
-      <nav className="navbar" style={{ opacity: navReady ? 1 : 0, transition: 'opacity 0.5s ease' }}>
+      {!('ontouchstart' in window) && <MouseTrail />}
+      <nav className="navbar">
         <button className={`nav-item${page === 'yt' ? ' active' : ''}`} onClick={() => navigateTo('yt')}>
           <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
             <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
@@ -195,7 +186,7 @@ function navigateTo(p) {
         <button className="nav-item" style={{ opacity: 0.4, cursor: 'default' }}>Soon</button>
       </nav>
 
-      <div style={{ position: 'relative', zIndex: 2, opacity: navReady ? 1 : 0, transform: navReady ? 'translateY(0)' : 'translateY(28px)', transition: 'opacity 0.8s ease 0.2s, transform 0.8s ease 0.2s' }}>
+      <div style={{ position: 'relative', zIndex: 2 }}>
       <div className={`page${page === 'yt' ? ' page-active' : ''}`}>
         <YouTubeDownloader />
       </div>
