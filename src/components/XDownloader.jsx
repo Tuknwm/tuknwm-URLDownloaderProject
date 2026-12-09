@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import CustomSelect from './CustomSelect.jsx'
+import useServerProgress from './useServerProgress.js'
 
 const API_BASE = 'https://api.kurokyu.web.id'
 
@@ -28,6 +29,7 @@ export default function XDownloader() {
   const [selRes, setSelRes] = useState(0)
   const debounceRef = useRef(null)
   const dlRef = useRef(null)
+  const { href: dlHref, pct: serverPct } = useServerProgress(dlLink)
   const audioRef = useRef(null)
 
   useEffect(() => {
@@ -151,7 +153,7 @@ export default function XDownloader() {
       </aside>
 
       <main className="form-panel">
-        {dlLink && <a ref={dlRef} href={dlLink.url} download={dlLink.filename} style={{ display: 'none' }} />}
+        {dlLink && <a ref={dlRef} href={dlHref} download={dlLink.filename} style={{ display: 'none' }} />}
         <div className="form-inner">
           <div className="form-left">
             <h2 className="form-title intro-animate intro-d2">
@@ -192,8 +194,8 @@ export default function XDownloader() {
             </div>
 
             <div style={{ marginTop: 'auto' }}>
-              <button className="submit-btn" disabled={loading || fetching || !preview} onClick={startDownload} style={{ width: '100%' }}>
-                <span className="submit-text">Download</span>
+              <button className="submit-btn" disabled={loading || fetching || !preview || serverPct != null} onClick={startDownload} style={{ width: '100%' }}>
+                <span className="submit-text">{serverPct != null ? `${serverPct}%` : 'Download'}</span>
                 <span className="submit-arrow">→</span>
               </button>
             </div>

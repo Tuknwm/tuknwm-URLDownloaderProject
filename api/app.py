@@ -33,6 +33,48 @@ def safe_filename(title, ext):
     return f'{name}.{ext}'
 
 
+def progress_path(job):
+    return f'/tmp/progress_{job}' if re.fullmatch(r'[\w-]{1,64}', job or '') else None
+
+
+def set_progress(job, pct):
+    path = progress_path(job)
+    if path:
+        with open(path, 'w') as f:
+            f.write(str(pct))
+
+
+def progress_hook(job):
+    done = [0]
+
+    def hook(d):
+        # video+audio formats download as separate parts; spread 0-99% across them
+        n = len(d.get('info_dict', {}).get('requested_formats') or [None])
+        if d['status'] == 'finished':
+            done[0] += 1
+            part = 0
+        elif d['status'] == 'downloading':
+            total = d.get('total_bytes') or d.get('total_bytes_estimate')
+            part = d.get('downloaded_bytes', 0) / total if total else 0
+        else:
+            return
+        set_progress(job, min(99, int((done[0] + part) / n * 100)))
+    return hook
+
+
+@app.route('/progress')
+def progress():
+    path = progress_path(request.args.get('job', ''))
+    try:
+        with open(path) as f:
+            pct = int(f.read())
+        if pct >= 100 or pct < 0:
+            os.unlink(path)
+    except (TypeError, OSError, ValueError):
+        pct = None
+    return jsonify({'pct': pct})
+
+
 @app.route('/info')
 def info():
     url = request.args.get('url', '').strip()
@@ -84,6 +126,7 @@ def download():
     url = request.args.get('url', '').strip()
     fmt_id = request.args.get('fmt_id', 'bestvideo+bestaudio').strip()
     title = request.args.get('title', 'video').strip()
+    job = request.args.get('job', '')
 
     if not url:
         return jsonify({'error': 'missing url'}), 400
@@ -101,9 +144,15 @@ def download():
                 'quiet': True,
                 'no_warnings': True,
                 'merge_output_format': 'mp4',
+                'progress_hooks': [progress_hook(job)],
             }
-            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                ydl.download([url])
+            try:
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                    ydl.download([url])
+            except Exception:
+                set_progress(job, -1)
+                raise
+            set_progress(job, 100)
 
             actual = tmp_path + '.mp4'
             with open(actual, 'rb') as f:
@@ -128,6 +177,7 @@ def download():
 def download_audio():
     url = request.args.get('url', '').strip()
     title = request.args.get('title', 'audio').strip()
+    job = request.args.get('job', '')
     if not url:
         return jsonify({'error': 'missing url'}), 400
     filename = safe_filename(title, 'mp3')
@@ -145,12 +195,15 @@ def download_audio():
             'quiet': True,
             'no_warnings': True,
             'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3'}],
+            'progress_hooks': [progress_hook(job)],
         }
         if is_tiktok:
             ydl_opts['extractor_args'] = {'tiktok': {'api_hostname': ['api22-normal-c-useast2a.tiktok.com']}}
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             ydl.download([url])
+        set_progress(job, 100)
     except Exception as e:
+        set_progress(job, -1)
         for ext in ['.mp3', '.webm', '.m4a', '.opus', '.ogg', '']:
             p = tmp_path + ext
             if os.path.exists(p):
