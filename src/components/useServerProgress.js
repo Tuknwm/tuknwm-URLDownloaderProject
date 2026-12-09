@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 const API_BASE = 'https://api.kurokyu.web.id'
 
-// Tags the download link with a job id and polls the server's yt-dlp progress for it.
+// Tags the download link with a job id and streams the server's yt-dlp progress for it (SSE, one request).
 // pct: null = idle, 0-100 = server still downloading/processing.
 export default function useServerProgress(dlLink) {
   const job = useMemo(() => dlLink && crypto.randomUUID(), [dlLink])
@@ -10,26 +10,18 @@ export default function useServerProgress(dlLink) {
 
   useEffect(() => {
     if (!job) return
-    let stop = false, misses = 0, timer
+    let timer
     setPct(0)
-    const tick = async () => {
-      try {
-        const { pct: p } = await (await fetch(`${API_BASE}/progress?job=${job}`)).json()
-        if (stop) return
-        if (p == null) {
-          if (++misses > 60) return setPct(null) // server never reported: give up
-        } else if (p < 0) {
-          return setPct(null)
-        } else {
-          misses = 0
-          setPct(p)
-          if (p >= 100) return (timer = setTimeout(() => setPct(null), 1500))
-        }
-      } catch {}
-      if (!stop) timer = setTimeout(tick, 700)
+    const es = new EventSource(`${API_BASE}/progress?job=${job}`)
+    es.onmessage = (e) => {
+      const p = Number(e.data)
+      if (p < 0) { es.close(); return setPct(null) }
+      setPct(p)
+      if (p >= 100) { es.close(); timer = setTimeout(() => setPct(null), 1500) }
     }
-    timer = setTimeout(tick, 500)
-    return () => { stop = true; clearTimeout(timer); setPct(null) }
+    // close instead of letting EventSource auto-reconnect; the download itself keeps going
+    es.onerror = () => { es.close(); setPct(null) }
+    return () => { es.close(); clearTimeout(timer); setPct(null) }
   }, [job])
 
   return { href: dlLink && `${dlLink.url}&job=${job}`, pct }

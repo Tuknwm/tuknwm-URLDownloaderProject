@@ -195,7 +195,7 @@ export default function XDownloader() {
 
             <div style={{ marginTop: 'auto' }}>
               <button className="submit-btn" disabled={loading || fetching || !preview || serverPct != null} onClick={startDownload} style={{ width: '100%' }}>
-                <span className="submit-text">{serverPct != null ? `${serverPct}%` : 'Download'}</span>
+                {serverPct != null ? <span className="submit-text breathe">Please Wait</span> : <span className="submit-text">Download</span>}
                 <span className="submit-arrow">→</span>
               </button>
             </div>

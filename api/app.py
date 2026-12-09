@@ -2,6 +2,7 @@ import os
 import re
 import subprocess
 import tempfile
+import time
 from flask import Flask, request, jsonify, Response
 import yt_dlp
 
@@ -64,15 +65,30 @@ def progress_hook(job):
 
 @app.route('/progress')
 def progress():
+    # one SSE stream per download instead of client polling (polling tripped the host's anti-bot)
     path = progress_path(request.args.get('job', ''))
-    try:
-        with open(path) as f:
-            pct = int(f.read())
-        if pct >= 100 or pct < 0:
-            os.unlink(path)
-    except (TypeError, OSError, ValueError):
-        pct = None
-    return jsonify({'pct': pct})
+
+    def stream():
+        misses = 0
+        while True:
+            try:
+                with open(path) as f:
+                    pct = int(f.read())
+            except (TypeError, OSError, ValueError):
+                pct = None
+                misses += 1
+                if misses > 60:  # server never reported: tell client to give up
+                    pct = -1
+            if pct is not None and (pct >= 100 or pct < 0):
+                if path and os.path.exists(path):
+                    os.unlink(path)
+                yield f'data: {pct}\n\n'
+                return
+            yield f'data: {0 if pct is None else pct}\n\n'
+            time.sleep(0.7)
+
+    return Response(stream(), mimetype='text/event-stream',
+                    headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
 
 @app.route('/info')
