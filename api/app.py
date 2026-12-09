@@ -2,7 +2,6 @@ import os
 import re
 import subprocess
 import tempfile
-import time
 from flask import Flask, request, jsonify, Response
 import yt_dlp
 
@@ -32,63 +31,6 @@ def add_cors(r):
 def safe_filename(title, ext):
     name = re.sub(r'[^\w\s-]', '', title or 'video').strip().replace(' ', '_')[:60]
     return f'{name}.{ext}'
-
-
-def progress_path(job):
-    return f'/tmp/progress_{job}' if re.fullmatch(r'[\w-]{1,64}', job or '') else None
-
-
-def set_progress(job, pct):
-    path = progress_path(job)
-    if path:
-        with open(path, 'w') as f:
-            f.write(str(pct))
-
-
-def progress_hook(job):
-    done = [0]
-
-    def hook(d):
-        # video+audio formats download as separate parts; spread 0-99% across them
-        n = len(d.get('info_dict', {}).get('requested_formats') or [None])
-        if d['status'] == 'finished':
-            done[0] += 1
-            part = 0
-        elif d['status'] == 'downloading':
-            total = d.get('total_bytes') or d.get('total_bytes_estimate')
-            part = d.get('downloaded_bytes', 0) / total if total else 0
-        else:
-            return
-        set_progress(job, min(99, int((done[0] + part) / n * 100)))
-    return hook
-
-
-@app.route('/progress')
-def progress():
-    # one SSE stream per download instead of client polling (polling tripped the host's anti-bot)
-    path = progress_path(request.args.get('job', ''))
-
-    def stream():
-        misses = 0
-        while True:
-            try:
-                with open(path) as f:
-                    pct = int(f.read())
-            except (TypeError, OSError, ValueError):
-                pct = None
-                misses += 1
-                if misses > 60:  # server never reported: tell client to give up
-                    pct = -1
-            if pct is not None and (pct >= 100 or pct < 0):
-                if path and os.path.exists(path):
-                    os.unlink(path)
-                yield f'data: {pct}\n\n'
-                return
-            yield f'data: {0 if pct is None else pct}\n\n'
-            time.sleep(0.7)
-
-    return Response(stream(), mimetype='text/event-stream',
-                    headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no'})
 
 
 @app.route('/info')
@@ -142,7 +84,6 @@ def download():
     url = request.args.get('url', '').strip()
     fmt_id = request.args.get('fmt_id', 'bestvideo+bestaudio').strip()
     title = request.args.get('title', 'video').strip()
-    job = request.args.get('job', '')
 
     if not url:
         return jsonify({'error': 'missing url'}), 400
@@ -160,15 +101,9 @@ def download():
                 'quiet': True,
                 'no_warnings': True,
                 'merge_output_format': 'mp4',
-                'progress_hooks': [progress_hook(job)],
             }
-            try:
-                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                    ydl.download([url])
-            except Exception:
-                set_progress(job, -1)
-                raise
-            set_progress(job, 100)
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                ydl.download([url])
 
             actual = tmp_path + '.mp4'
             with open(actual, 'rb') as f:
@@ -193,7 +128,6 @@ def download():
 def download_audio():
     url = request.args.get('url', '').strip()
     title = request.args.get('title', 'audio').strip()
-    job = request.args.get('job', '')
     if not url:
         return jsonify({'error': 'missing url'}), 400
     filename = safe_filename(title, 'mp3')
@@ -211,15 +145,12 @@ def download_audio():
             'quiet': True,
             'no_warnings': True,
             'postprocessors': [{'key': 'FFmpegExtractAudio', 'preferredcodec': 'mp3'}],
-            'progress_hooks': [progress_hook(job)],
         }
         if is_tiktok:
             ydl_opts['extractor_args'] = {'tiktok': {'api_hostname': ['api22-normal-c-useast2a.tiktok.com']}}
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             ydl.download([url])
-        set_progress(job, 100)
     except Exception as e:
-        set_progress(job, -1)
         for ext in ['.mp3', '.webm', '.m4a', '.opus', '.ogg', '']:
             p = tmp_path + ext
             if os.path.exists(p):

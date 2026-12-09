@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
 import CustomSelect from './CustomSelect.jsx'
-import useServerProgress from './useServerProgress.js'
 
 const API_BASE = 'https://api.kurokyu.web.id'
 
@@ -41,7 +40,6 @@ export default function YouTubeDownloader() {
   const [selRes, setSelRes] = useState(0)
   const debounceRef = useRef(null)
   const dlRef = useRef(null)
-  const { href: dlHref, pct: serverPct } = useServerProgress(dlLink)
   const audioRef = useRef(null)
 
   useEffect(() => {
@@ -255,14 +253,14 @@ export default function YouTubeDownloader() {
             </div>
 
             <div style={{ marginTop: 'auto' }}>
-              <button className="submit-btn" disabled={loading || fetching || !preview || serverPct != null} onClick={startDownload} style={{ width: '100%' }}>
-                {serverPct != null ? <span className="submit-text breathe">Please Wait</span> : <span className="submit-text">Download</span>}
+              <button className="submit-btn" disabled={loading || fetching || !preview} onClick={startDownload} style={{ width: '100%' }}>
+                <span className="submit-text">Download</span>
                 <span className="submit-arrow">→</span>
               </button>
             </div>
           </div>
 
-          {dlLink && <a ref={dlRef} href={dlHref} download={dlLink.filename} style={{ display: 'none' }} />}
+          {dlLink && <a ref={dlRef} href={dlLink.url} download={dlLink.filename} style={{ display: 'none' }} />}
 
           <div className="form-right">
             {fetching ? (

@@ -272,19 +272,6 @@
     }
 }
 
-.breathe {
-    animation: breathe 1.8s ease-in-out infinite;
-}
-
-@keyframes breathe {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.35; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .breathe { animation: none; }
-}
-
 @keyframes indeterminate {
     0% {
         transform: translateX(-100%);
